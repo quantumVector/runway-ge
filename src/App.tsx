@@ -2,6 +2,7 @@ import {useBalance} from "./store.ts";
 import {getCurrency} from "./lib.ts";
 import {Currency} from "./types/finance.ts";
 import {useState} from "react";
+import {FinancialForecast} from "./financial-forecast.tsx";
 
 export const App = () => {
   const balanceRUB = useBalance((state) => state.totalRUB);
@@ -169,6 +170,7 @@ export const App = () => {
           + Добавить статью расходов
         </button>
       </div>
+      <FinancialForecast />
     </section>
   )
 }
