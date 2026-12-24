@@ -16,6 +16,11 @@ export const App = () => {
   const addExpense = useBalance((state) => state.addExpense);
   const updateExpense = useBalance((state) => state.updateExpense);
   const deleteExpense = useBalance((state) => state.deleteExpense)
+  const totalExpensesRUB = useBalance((state) => state.totalExpensesRUB);
+  const totalExpensesUSD = useBalance((state) => state.totalExpensesUSD);
+  const totalExpensesGEL = useBalance((state) => state.totalExpensesGEL);
+  const updateTotalExpenses = useBalance((state) => state.updateTotalExpenses);
+
   const [validatedAccount, setValidatedAccount] = useState<number | null>(null);
 
   const validateAccount = (id: number) => {
@@ -72,15 +77,23 @@ export const App = () => {
           {rates.map((rate) => (
             <div className="mb-3" key={rate.id}>
               <div>
-                <span>1 {rate.from} = </span>
+                <span>1 {rate.type} = </span>
                 <input
                   type="number"
                   className="border w-auto"
+                  min={0}
+                  step="any"
+                  disabled={rate.type === Currency.RUB}
                   onChange={(e) => {
-                    updateRate(+Number(e.target.value).toFixed(2), rate.type);
+                    const value = Number(e.target.value);
+
+                    if (!Number.isFinite(value) || value < 0) return;
+
+                    updateRate(value, rate.type);
+                    updateTotalBalance();
                     setValidatedAccount(null);
                   }}
-                  value={rates.find((item) => item.type === rate.type).value}
+                  value={rate.value}
                 />
                 <span>{getCurrency(rate.to)}</span>
               </div>
@@ -91,57 +104,64 @@ export const App = () => {
 
       <div>
         <h2 className="mb-3">Ежемесячный бюджет</h2>
-        <p>0 {getCurrency(Currency.RUB)}</p>
-        <p>0 {getCurrency(Currency.USD)}</p>
-        <p>0 {getCurrency(Currency.GEL)}</p>
-        <div className="mb-3">
-          {expenses.map((option) =>
-            <div key={option.id} className="flex justify-between mb-3">
-              <input
-                type="text"
-                className="border"
-                onChange={(e) => {
-                  if (Number(e.target.value) >= 0) {
-                    updateExpense({
-                      ...option,
-                      total: Number(e.target.value),
-                    })
-                  }
-                }}
-                value={option.total}
-              />
-              <select
-                name="currency"
-                className="border"
-                onChange={(e) => updateExpense({
-                  ...option,
-                  currency: e.currentTarget.value as Currency,
-                })}
-                defaultValue={option.currency}
-              >
-                <option value="RUB">RUB</option>
-                <option value="USD">USD</option>
-                <option value="GEL">GEL</option>
-              </select>
-              <input
-                type="text"
-                className="border"
-                onChange={(e) => {
+        <p>{totalExpensesRUB.toFixed(2)} {getCurrency(Currency.RUB)}</p>
+        <p>{totalExpensesUSD.toFixed(2)} {getCurrency(Currency.USD)}</p>
+        <p>{totalExpensesGEL.toFixed(2)} {getCurrency(Currency.GEL)}</p>
+        {expenses.map((option) =>
+          <div key={option.id} className="flex justify-between mb-3">
+            <input
+              type="text"
+              className="border"
+              onChange={(e) => {
+                if (Number(e.target.value) >= 0) {
                   updateExpense({
                     ...option,
-                    name: e.target.value,
+                    total: Number(e.target.value),
                   });
-                }}
-                value={option.name}/>
-              <button
-                className="p-1 bg-sky-500 hover:bg-sky-700 cursor-pointer"
-                onClick={() => deleteExpense(option.id)}
-              >
-                Удалить
-              </button>
-            </div>
-          )}
-        </div>
+
+                  updateTotalExpenses();
+                }
+              }}
+              value={option.total}
+            />
+            <select
+              name="currency"
+              className="border"
+              onChange={(e) => {
+                updateExpense({
+                  ...option,
+                  currency: e.currentTarget.value as Currency,
+                });
+
+                updateTotalExpenses();
+              }}
+              defaultValue={option.currency}
+            >
+              <option value="RUB">RUB</option>
+              <option value="USD">USD</option>
+              <option value="GEL">GEL</option>
+            </select>
+            <input
+              type="text"
+              className="border"
+              onChange={(e) => {
+                updateExpense({
+                  ...option,
+                  name: e.target.value,
+                });
+              }}
+              value={option.name}/>
+            <button
+              className="p-1 bg-sky-500 hover:bg-sky-700 cursor-pointer"
+              onClick={() => {
+                deleteExpense(option.id);
+                updateTotalExpenses();
+              }}
+            >
+              Удалить
+            </button>
+          </div>
+        )}
         <button
           className="p-1 bg-sky-500 hover:bg-sky-700 cursor-pointer"
           onClick={addExpense}

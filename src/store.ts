@@ -1,5 +1,5 @@
 import {create} from 'zustand';
-import {type Account, Currency, type Expense, type Rate, RateType} from "./types/finance.ts";
+import {type Account, Currency, type Expense, type Rate} from "./types/finance.ts";
 import {accounts} from "./mocks.ts";
 import {createJSONStorage, persist} from "zustand/middleware";
 import {v4 as uuidv4} from 'uuid';
@@ -14,11 +14,15 @@ type State = {
   addAccount: (newAccount: Account) => void;
   updateTotalBalance: () => void;
   rates: Rate[];
-  updateRate: (value: number, type: RateType) => void;
+  updateRate: (value: number, type: Currency) => void;
   expenses: Expense[];
   addExpense: () => void;
   updateExpense: (item: Expense) => void;
   deleteExpense: (id: string) => void;
+  totalExpensesRUB: number;
+  totalExpensesUSD: number;
+  totalExpensesGEL: number;
+  updateTotalExpenses: () => void;
 }
 
 export const useBalance = create<State>()(
@@ -29,31 +33,32 @@ export const useBalance = create<State>()(
       totalGEL: 0,
       // accounts: [],
       accounts: accounts,
-      updateAccountBalance: (id: number, balanceValue: number) => set((state) => {
-        const account = state.accounts.find((value) => value.id === id);
-
-        account.balance = balanceValue;
-
-        return {accounts: [...state.accounts]};
-      }),
+      updateAccountBalance: (id, balanceValue) =>
+        set((state) => ({
+          accounts: state.accounts.map((account) =>
+            account.id === id
+              ? {...account, balance: balanceValue}
+              : account
+          ),
+        })),
       addAccount: (newAccount) => set((state) => {
         return {accounts: [...state.accounts, newAccount]};
       }),
-      updateTotalBalance: () => set((state) => {
-        return {
-          totalRUB: newCalcTotalBalanceRUB(state),
-          totalUSD: newCalcTotalBalanceUSD(state),
-          totalGEL: newCalcTotalBalanceGEL(state),
-        }
-      }),
+      updateTotalBalance: () =>
+        set((state) => ({
+          totalRUB: calcTotalBalance(state, Currency.RUB),
+          totalUSD: calcTotalBalance(state, Currency.USD),
+          totalGEL: calcTotalBalance(state, Currency.GEL),
+        })),
       rates: rates,
-      updateRate: (value, type) => set((state) => {
-        const rate = state.rates.find((t) => t.type === type);
-
-        rate.value = value;
-
-        return {rates: [...state.rates]};
-      }),
+      updateRate: (value, type) =>
+        set((state) => ({
+          rates: state.rates.map((rate) =>
+            rate.type === type
+              ? {...rate, value}
+              : rate
+          ),
+        })),
       expenses: [],
       addExpense: () => set((state) => {
         return {
@@ -79,6 +84,15 @@ export const useBalance = create<State>()(
 
         return {expenses: newExpenses};
       }),
+      totalExpensesRUB: 0,
+      totalExpensesUSD: 0,
+      totalExpensesGEL: 0,
+      updateTotalExpenses: () =>
+        set((state) => ({
+          totalExpensesRUB: calcTotalExpenses(state, Currency.RUB),
+          totalExpensesUSD: calcTotalExpenses(state, Currency.USD),
+          totalExpensesGEL: calcTotalExpenses(state, Currency.GEL),
+        })),
     }),
     {
       name: 'balance',
@@ -87,56 +101,53 @@ export const useBalance = create<State>()(
   ),
 )
 
-const newCalcTotalBalanceUSD = (state: State) => {
-  return state.accounts.reduce((acc, currentAccount) => {
-    let balance = currentAccount.balance;
+const calcTotalBalance = (state: State, currency: Currency) => {
+  // Получаем курс валюты, в которой хотим получить общий капитал
+  const targetRate = state.rates.find(
+    (rate) => rate.type === currency
+  )?.value;
 
-    if (currentAccount.currency === Currency.RUB) {
-      balance = currentAccount.balance /
-        state.rates.find((value) => value.type === RateType.rateUSDtoRUB).value;
-    }
+  // Защита от отсутствующего курса и деления на ноль
+  if (!targetRate || targetRate <= 0) return 0;
 
-    if (currentAccount.currency === Currency.GEL) {
-      balance = currentAccount.balance /
-        state.rates.find((value) => value.type === RateType.rateUSDtoGEL).value;
-    }
+  return state.accounts.reduce((acc, account) => {
+    // Получаем курс валюты текущего счёта
+    const sourceRate = state.rates.find(
+      (rate) => rate.type === account.currency
+    )?.value;
 
+    if (!sourceRate || sourceRate <= 0) return acc;
+
+    // Переводим баланс счёта в рубли
+    const balanceRUB = account.balance * sourceRate;
+
+    // Переводим рубли в необходимую валюту
+    const balance = balanceRUB / targetRate;
+
+    // Прибавляем к общему капиталу
     return acc + balance;
   }, 0);
-}
+};
 
-const newCalcTotalBalanceGEL = (state: State) => {
-  return state.accounts.reduce((acc, currentAccount) => {
-    let balance = currentAccount.balance;
+const calcTotalExpenses = (state: State, currency: Currency) => {
+  // Курс валюты, в которой хотим получить бюджет
+  const targetRate = state.rates.find(
+    (rate) => rate.type === currency
+  )?.value;
 
-    if (currentAccount.currency === Currency.USD) {
-      balance = currentAccount.balance /
-        state.rates.find((value) => value.type === RateType.rateGELtoUSD).value;
-    }
+  if (!targetRate || targetRate <= 0) return 0;
 
-    if (currentAccount.currency === Currency.RUB) {
-      balance = currentAccount.balance *
-        state.rates.find((value) => value.type === RateType.rateGELtoRUB).value;
-    }
+  return state.expenses.reduce((acc, expense) => {
+    // Курс валюты текущей статьи расходов
+    const sourceRate = state.rates.find(
+      (rate) => rate.type === expense.currency
+    )?.value;
 
-    return acc + balance;
+    if (!sourceRate || sourceRate <= 0) return acc;
+
+    // Конвертируем сумму расходов
+    const total = expense.total * sourceRate / targetRate;
+
+    return acc + total;
   }, 0);
-}
-
-const newCalcTotalBalanceRUB = (state: State) => {
-  return state.accounts.reduce((acc, currentAccount) => {
-    let balance = currentAccount.balance;
-
-    if (currentAccount.currency === Currency.USD) {
-      balance = currentAccount.balance *
-        state.rates.find((value) => value.type === RateType.rateRUBtoUSD).value;
-    }
-
-    if (currentAccount.currency === Currency.GEL) {
-      balance = currentAccount.balance *
-        state.rates.find((value) => value.type === RateType.rateRUBtoGEL).value;
-    }
-
-    return acc + balance;
-  }, 0);
-}
+};

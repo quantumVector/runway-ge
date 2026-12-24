@@ -18,19 +18,10 @@ export interface Expense {
   total: number;
 }
 
-export enum RateType {
-  rateUSDtoRUB = 'rateUSDtoRUB',
-  rateUSDtoGEL = 'rateUSDtoGEL',
-  rateGELtoUSD = 'rateGELtoUSD',
-  rateGELtoRUB = 'rateGELtoRUB',
-  rateRUBtoUSD = 'rateRUBtoUSD',
-  rateRUBtoGEL = 'rateRUBtoGEL',
-}
-
 export interface Rate {
   id: number,
   from: Currency,
   to: Currency,
-  type: RateType,
+  type: Currency,
   value: number;
 }
